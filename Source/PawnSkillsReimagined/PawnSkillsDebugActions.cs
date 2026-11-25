@@ -1,4 +1,6 @@
-﻿using LudeonTK;
+﻿using System.Collections.Generic;
+using HarmonyLib;
+using LudeonTK;
 using RimWorld;
 using Verse;
 
@@ -70,6 +72,74 @@ namespace PawnSkillsReimagined
             {
                 MoteMaker.ThrowText(p.DrawPos, p.Map, "Refunded " + result);
             }
+        }
+
+        // Vanilla's private skill roller, the same one VPE's mind wipe calls.
+        private static readonly System.Reflection.MethodInfo GenerateSkills =
+            AccessTools.Method(typeof(PawnGenerator), "GenerateSkills");
+
+        // Resets a pawn the way VPE's mind wipe does, skills only (memories,
+        // relations, faction and ideo untouched): passions are saved, the skill
+        // tracker is replaced (which also drops VSE expertise, as mind wipe does),
+        // skills are re-rolled by vanilla's generator and the passions restored.
+        // Our GenerateSkills postfix then resets level, XP, points, decay floors
+        // and purchase records and seeds fresh starting XP; banked respecs are
+        // kept (at least 1 for colonists). For pawns imported with progress
+        // (Pawn Editor) or anyone a player wants to start over.
+        [DebugAction(Category, "Reset as newly generated", actionType = PerPawn, allowedGameStates = OnMap)]
+        private static void ResetAsNew(Pawn p)
+        {
+            if (p?.skills?.skills == null || GenerateSkills == null)
+            {
+                return;
+            }
+            Apply(p, comp => RerollSkills(p));
+        }
+
+        // As "Reset as newly generated", but with no starting XP: the pawn ends at
+        // level 1 with its backstory skills and nothing to spend. NPCs' auto-spent
+        // ranks are stripped back to the backstory base too, so nothing is free.
+        [DebugAction(Category, "Reset to level 1 (no starting XP)", actionType = PerPawn, allowedGameStates = OnMap)]
+        private static void ResetToLevelOne(Pawn p)
+        {
+            if (p?.skills?.skills == null || GenerateSkills == null)
+            {
+                return;
+            }
+            Apply(p, comp =>
+            {
+                RerollSkills(p);
+                List<BackstoryDef> backstories = p.story?.AllBackstories;
+                foreach (SkillRecord record in p.skills.skills)
+                {
+                    record.levelInt = HarmonyPatches.BackstorySkillBase(backstories, record.def);
+                    record.xpSinceLastLevel = 0f;
+                }
+                comp.GetProgressOrNull(p)?.ResetForNewSkills();
+            });
+        }
+
+        // The skill half of VPE's mind wipe: save passions, replace the tracker,
+        // re-roll through vanilla's generator (our postfix resets progress and
+        // seeds starting XP), restore passions.
+        private static void RerollSkills(Pawn p)
+        {
+            var passions = new Dictionary<SkillDef, Passion>();
+            foreach (SkillRecord record in p.skills.skills)
+            {
+                passions[record.def] = record.passion;
+            }
+            p.skills = new Pawn_SkillTracker(p);
+            GenerateSkills.Invoke(null, new object[] { p, new PawnGenerationRequest(p.kindDef, p.Faction) });
+            foreach (KeyValuePair<SkillDef, Passion> kvp in passions)
+            {
+                SkillRecord record = p.skills.GetSkill(kvp.Key);
+                if (record != null)
+                {
+                    record.passion = kvp.Value;
+                }
+            }
+            SkillPointsPanel.InvalidateCaches();
         }
 
         // Runs the change, then floats the resulting level/point totals over the

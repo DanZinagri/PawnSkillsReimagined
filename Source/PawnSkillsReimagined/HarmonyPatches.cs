@@ -72,11 +72,8 @@ namespace PawnSkillsReimagined
             harmony.Patch(
                 AccessTools.PropertySetter(typeof(SkillRecord), nameof(SkillRecord.Level)),
                 transpiler: unclampTranspiler);
-            // Bills keep vanilla 0-20 semantics: their 0-20 range slider with the
-            // level re-clamped means "max 20" naturally reads as "20 and up".
-            harmony.Patch(
-                AccessTools.Method(typeof(Bill), nameof(Bill.PawnAllowedToStartAnew)),
-                transpiler: new HarmonyMethod(self, nameof(BillSkillCheck_Transpiler)));
+            // Bill skill ranges run 0..max skill level (slider, defaults, saves).
+            BillSkillRange.Patch(harmony);
             harmony.Patch(
                 AccessTools.PropertyGetter(typeof(SkillRecord), nameof(SkillRecord.LevelDescriptor)),
                 postfix: new HarmonyMethod(self, nameof(LevelDescriptor_Postfix)));
@@ -659,28 +656,6 @@ namespace PawnSkillsReimagined
                 }
             }
             return list;
-        }
-
-        // Bills compare against a 0-20 range; feed them the level re-clamped to
-        // 20 so a rank-40 crafter still matches a max-20 range (vanilla behavior).
-        public static IEnumerable<CodeInstruction> BillSkillCheck_Transpiler(IEnumerable<CodeInstruction> instructions)
-        {
-            var getLevel = AccessTools.PropertyGetter(typeof(SkillRecord), nameof(SkillRecord.Level));
-            var billLevel = AccessTools.Method(typeof(HarmonyPatches), nameof(BillCheckLevel));
-            foreach (CodeInstruction instruction in instructions)
-            {
-                if (instruction.Calls(getLevel))
-                {
-                    instruction.opcode = OpCodes.Call;
-                    instruction.operand = billLevel;
-                }
-                yield return instruction;
-            }
-        }
-
-        public static int BillCheckLevel(SkillRecord record)
-        {
-            return Mathf.Min(record.GetLevel(), 20);
         }
 
         // GetLevelForUI above 20 falls out of the vanilla descriptor switch as
