@@ -29,6 +29,12 @@ namespace PawnSkillsReimagined
                 AccessTools.Method(typeof(PawnGenerator), "GenerateSkills"),
                 postfix: new HarmonyMethod(self, nameof(GenerateSkills_Postfix)));
 
+            // -- Duplicated pawns (Anomaly obelisk, VPE Fleshshaper Mitosis) keep the
+            // original's level, points and expertise instead of a fresh roll.
+            harmony.Patch(
+                AccessTools.Method(typeof(GameComponent_PawnDuplicator), nameof(GameComponent_PawnDuplicator.Duplicate)),
+                postfix: new HarmonyMethod(self, nameof(Duplicate_Postfix)));
+
             // -- Gate VSE's skill->expertise XP feed (a postfix on Learn). Expertise
             // never decays, so in dual-level mode letting it gain XP from use would
             // bypass the expertise-point economy permanently.
@@ -282,6 +288,12 @@ namespace PawnSkillsReimagined
                 }
             }
             return Mathf.Max(0, total);
+        }
+
+        public static void Duplicate_Postfix(Pawn pawn, Pawn __result)
+        {
+            PawnSkillsReimaginedGameComponent.Instance?.CopyProgress(pawn, __result);
+            SkillPointsPanel.InvalidateCaches();
         }
 
         public static void GenerateSkills_Postfix(Pawn pawn)

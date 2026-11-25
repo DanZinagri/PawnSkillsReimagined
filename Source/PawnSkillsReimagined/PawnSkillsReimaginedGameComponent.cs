@@ -48,6 +48,25 @@ namespace PawnSkillsReimagined
             boughtExpertise = null;
         }
 
+        // Independent copy (dictionaries included) for a duplicated pawn.
+        public PawnProgress Clone()
+        {
+            return new PawnProgress
+            {
+                level = level,
+                xp = xp,
+                spentPoints = spentPoints,
+                expertisePoints = expertisePoints,
+                respecPoints = respecPoints,
+                skillFloor = skillFloor == null ? null : new Dictionary<SkillDef, int>(skillFloor),
+                boughtRanks = boughtRanks == null ? null : new Dictionary<SkillDef, int>(boughtRanks),
+                boughtPoints = boughtPoints == null ? null : new Dictionary<SkillDef, int>(boughtPoints),
+                boughtExpertise = boughtExpertise == null
+                    ? null
+                    : new Dictionary<VSE.Expertise.ExpertiseDef, int>(boughtExpertise),
+            };
+        }
+
         public void ExposeData()
         {
             Scribe_Values.Look(ref level, "level", 1);
@@ -134,6 +153,49 @@ namespace PawnSkillsReimagined
         public PawnProgress GetProgressOrNull(Pawn pawn)
         {
             return pawn != null && progress.TryGetValue(pawn, out PawnProgress p) ? p : null;
+        }
+
+        // Makes `copy` an exact duplicate of `source` (vanilla's pawn duplicator,
+        // used by Anomaly's obelisk and VPE Fleshshaper's Mitosis). The duplicator
+        // generates a fresh pawn - which our GenerateSkills postfix seeds with new
+        // starting XP - then copies skill ranks over, so the copy's level and
+        // points would no longer match its ranks. Its expertise is copied too:
+        // vanilla and VSE don't, and here expertise is bought with points.
+        public void CopyProgress(Pawn source, Pawn copy)
+        {
+            if (source == null || copy == null || source == copy)
+            {
+                return;
+            }
+            PawnProgress from = GetProgressOrNull(source);
+            if (from != null)
+            {
+                progress[copy] = from.Clone();
+            }
+            else
+            {
+                progress.Remove(copy);
+            }
+            if (lastPawn == copy)
+            {
+                lastPawn = null;
+                lastProgress = null;
+            }
+
+            VSE.ExpertiseTracker fromExp = VSE.ExpertiseTrackers.Expertise(source);
+            VSE.ExpertiseTracker toExp = VSE.ExpertiseTrackers.Expertise(copy);
+            if (fromExp != null && toExp != null)
+            {
+                toExp.ClearExpertise();
+                foreach (VSE.ExpertiseRecord er in fromExp.AllExpertise)
+                {
+                    toExp.AddExpertise(er.def);
+                    VSE.ExpertiseRecord added = toExp.AllExpertise[toExp.AllExpertise.Count - 1];
+                    added.Level = er.Level;
+                    added.XpSinceLastLevel = er.XpSinceLastLevel;
+                    added.XpRequiredForLevelUp = er.XpRequiredForLevelUp;
+                }
+            }
         }
 
         public int AvailableFor(Pawn pawn)
