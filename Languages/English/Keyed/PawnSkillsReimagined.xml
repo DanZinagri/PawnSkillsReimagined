@@ -22,6 +22,8 @@
     <PSR_ExpertiseUnlockLevel_Desc>Minimum skill level a pawn needs before an expertise in that skill can be selected. Overrides Vanilla Skills Expanded's own limit (which stops at 20) so the requirement can scale with the raised skill cap. Set to 0 to leave VSE's own setting in charge.</PSR_ExpertiseUnlockLevel_Desc>
     <PSR_TopEndTempering>Chance stat tempering</PSR_TopEndTempering>
     <PSR_TopEndTempering_Desc>Limits how far outcome chances scale at high skill - surgery success, taming, construct success and similar - so they can't spiral toward 100%. Lower values temper harder. Work speeds and yields scale freely and ignore this, as do curve-bounded stats like melee, shooting and dodge.</PSR_TopEndTempering_Desc>
+    <PSR_CurveStatCeiling>Combat and tending strength at max skill</PSR_CurveStatCeiling>
+    <PSR_CurveStatCeiling_Desc>How strong shooting accuracy, melee hit chance, melee dodge and medical tend quality are at the max skill level, given as an equivalent vanilla skill level. At 24 (default) they scale like every other stat: a skill at about 83% of the max matches a vanilla level-20 pawn, and a maxed skill is a little better. Higher values let them climb further along their built-in curves and match vanilla level 20 sooner; at 60 that happens a third of the way up, and a maxed skill reaches 50% dodge and near-perfect accuracy. Applies to every pawn, raiders included.</PSR_CurveStatCeiling_Desc>
     <PSR_QualityCapLevel>Vanilla quality at level</PSR_QualityCapLevel>
     <PSR_QualityCapLevel_Desc>Skill level at which crafting, construction and art quality reaches vanilla's level-20 ceiling (consistent Excellent/Masterwork). Below this the quality curve ramps up to it; above it, quality keeps climbing past vanilla into more frequent Masterwork and, near the cap, Legendary. Set to 20 for vanilla timing. Inspired Creativity's +2 still applies on top, as in vanilla.</PSR_QualityCapLevel_Desc>
     <PSR_XpConversion>XP conversion rate</PSR_XpConversion>
@@ -55,6 +57,11 @@
     <PSR_TabGeneral>General</PSR_TabGeneral>
     <PSR_TabSkillCosts>Skill costs</PSR_TabSkillCosts>
     <PSR_TabPawnGen>Pawn generation</PSR_TabPawnGen>
+    <PSR_TabXpRates>XP rates</PSR_TabXpRates>
+    <PSR_XpRatesHeader>XP earned per skill</PSR_XpRatesHeader>
+    <PSR_XpRatesNote>How much XP each skill earns from being used, as a percentage of the game's own amount. The game gives far more XP per second for fighting than for work, so the defaults halve Shooting and Melee, lower Construction and raise Mining. One-off grants such as neurotrainers are not affected.</PSR_XpRatesNote>
+    <PSR_XpRateRow_Desc>XP this skill earns from use, from 1% to 200% of the game's own amount. Default: {0}%.</PSR_XpRateRow_Desc>
+    <PSR_XpRatesReset>Reset to defaults</PSR_XpRatesReset>
     <PSR_ShowMainButton>Show Skills button in the bottom bar</PSR_ShowMainButton>
     <PSR_ShowMainButton_Desc>A colony-wide Skills window listing every colonist's level, unspent points and expertise slots. Select a colonist to spend their points beside the list.</PSR_ShowMainButton_Desc>
     <PSR_SkillsButtonIcon>Use an icon for the Skills button</PSR_SkillsButtonIcon>

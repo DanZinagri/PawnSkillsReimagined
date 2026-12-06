@@ -50,8 +50,8 @@ namespace PawnSkillsReimagined
             // -- Stat scaling across the full rank range --------------------------
             // Prefixes that skip the original: these run on the stat hot path,
             // and a postfix would waste the original's work (including its own
-            // GetSkill list scan) just to overwrite the result.
-            BuildStatNeedSets();
+            // GetSkill list scan) just to overwrite the result. The per-need
+            // lookup sets are built on first use (see BuildStatNeedSets).
             harmony.Patch(
                 AccessTools.Method(typeof(SkillNeed_Direct), nameof(SkillNeed_Direct.ValueFor)),
                 prefix: new HarmonyMethod(self, nameof(SkillNeedDirect_Prefix)));
@@ -135,6 +135,13 @@ namespace PawnSkillsReimagined
         {
             var settings = PawnSkillsReimaginedMod.Settings;
             bool dualLevel = settings.skillsLevelNormally;
+            // Per-skill XP rate (settings tab "XP rates"): scales XP earned from use,
+            // for the pawn level and the skill alike. One-off direct grants
+            // (neurotrainers, research bonuses) keep their fixed amounts.
+            if (xp > 0f && !direct)
+            {
+                xp *= SkillXpRates.Factor(__instance.def);
+            }
             // With the XP split on (dual-level only), the pawn level takes its share
             // and the skill keeps the remainder; otherwise both get the full amount
             // (the pre-split dual behaviour).
@@ -392,36 +399,65 @@ namespace PawnSkillsReimagined
         private static readonly AccessTools.FieldRef<SkillNeed_BaseBonus, float> baseBonusPerLevel =
             AccessTools.FieldRefAccess<SkillNeed_BaseBonus, float>("bonusPerLevel");
 
-        private static readonly Dictionary<SkillNeed, float> postProcessTargetLevel =
+        // The three sets below are built on first use and rebuilt whenever a
+        // need turns up that the last scan didn't see: mods such as Un-Limited
+        // Reborn swap SkillNeed entries and reshape curves after startup and
+        // from their settings window. Each rebuild publishes new collections;
+        // a published one is never modified.
+        private static Dictionary<SkillNeed, float> postProcessTargetLevel =
             new Dictionary<SkillNeed, float>();
 
         // Work-output needs (speeds, yields, efficiency): no probability ceiling,
         // so they extend untempered. Tempering exists only to keep chance stats
         // (surgery/taming/construct success) from spiraling toward 100%.
-        private static readonly HashSet<SkillNeed> untemperedNeeds = new HashSet<SkillNeed>();
+        private static HashSet<SkillNeed> untemperedNeeds = new HashSet<SkillNeed>();
+
+        // Every need the last scan covered, plus needs no StatDef lists.
+        private static HashSet<SkillNeed> scannedNeeds = new HashSet<SkillNeed>();
+        private static HashSet<SkillNeed> unlistedNeeds = new HashSet<SkillNeed>();
 
         private const float DefaultTargetLevel = SkillLevelUtility.VanillaTop + SkillLevelUtility.Headroom;
 
-        private static void BuildStatNeedSets()
+        private static void BuildStatNeedSets(SkillNeed requested)
         {
+            var targets = new Dictionary<SkillNeed, float>();
+            var untempered = new HashSet<SkillNeed>();
+            var scanned = new HashSet<SkillNeed>();
             foreach (StatDef stat in DefDatabase<StatDef>.AllDefsListForReading)
             {
+                AddNeeds(stat.skillNeedFactors, scanned);
+                AddNeeds(stat.skillNeedOffsets, scanned);
+
                 // Speeds/yields/efficiency scale freely - matched by name suffix
                 // so modded work stats qualify automatically.
                 if (IsWorkOutputStat(stat))
                 {
-                    AddNeeds(stat.skillNeedFactors, untemperedNeeds);
-                    AddNeeds(stat.skillNeedOffsets, untemperedNeeds);
+                    AddNeeds(stat.skillNeedFactors, untempered);
+                    AddNeeds(stat.skillNeedOffsets, untempered);
                 }
 
                 // Post-processed stats ride their own curve to its end level.
                 if (stat.postProcessCurve != null && stat.postProcessCurve.PointsCount >= 2)
                 {
                     float lastX = stat.postProcessCurve[stat.postProcessCurve.PointsCount - 1].x;
-                    AddTargets(stat.skillNeedFactors, lastX);
-                    AddTargets(stat.skillNeedOffsets, lastX);
+                    AddTargets(stat.skillNeedFactors, lastX, targets);
+                    AddTargets(stat.skillNeedOffsets, lastX, targets);
                 }
             }
+
+            // A need no StatDef lists (one another mod evaluates directly) is
+            // remembered, so it triggers one rescan rather than one per call.
+            var unlisted = new HashSet<SkillNeed>(unlistedNeeds);
+            if (requested != null && !scanned.Contains(requested))
+            {
+                unlisted.Add(requested);
+            }
+            scanned.UnionWith(unlisted);
+
+            postProcessTargetLevel = targets;
+            untemperedNeeds = untempered;
+            unlistedNeeds = unlisted;
+            scannedNeeds = scanned;
         }
 
         private static bool IsWorkOutputStat(StatDef stat)
@@ -442,7 +478,7 @@ namespace PawnSkillsReimagined
             }
         }
 
-        private static void AddTargets(List<SkillNeed> needs, float curveEndX)
+        private static void AddTargets(List<SkillNeed> needs, float curveEndX, Dictionary<SkillNeed, float> targets)
         {
             if (needs == null)
             {
@@ -459,7 +495,7 @@ namespace PawnSkillsReimagined
                     if (perLevel > 0f)
                     {
                         float targetLevel = (curveEndX - baseBonusBaseValue(baseBonus)) / perLevel;
-                        postProcessTargetLevel[baseBonus] =
+                        targets[baseBonus] =
                             Mathf.Clamp(targetLevel, DefaultTargetLevel, 60f);
                     }
                 }
@@ -467,7 +503,7 @@ namespace PawnSkillsReimagined
         }
 
         // Post-process-bounded needs and work-output needs extend untempered (curves bound the former; the latter have no ceiling to guard). Only
-        // chance/factor stats keep the geometric tempering so they can't spiral toward 100%; including under Un-Limited Reborn's raw levels.
+        // chance/factor stats keep the geometric tempering so they can't spiral toward 100%.
         private static float RetentionFor(SkillNeed need)
         {
             if (postProcessTargetLevel.ContainsKey(need) || untemperedNeeds.Contains(need))
@@ -485,16 +521,21 @@ namespace PawnSkillsReimagined
             {
                 return -1f;
             }
+            if (!scannedNeeds.Contains(need))
+            {
+                BuildStatNeedSets(need);
+            }
             int rank = SkillLevelUtility.EffectiveLevel(pawn.skills.GetSkill(need.skill));
             if (rank <= 0)
             {
                 return 0f;
             }
-            if (SkillLevelUtility.UnlimitedRebornActive)
-            {
-                return rank;
-            }
-            float target = postProcessTargetLevel.TryGetValue(need, out float t) ? t : DefaultTargetLevel;
+            // Curve-capped stats (shooting, melee, dodge, tend quality) stretch as far
+            // as the ceiling setting allows: 24 = same as every other stat, higher
+            // rides further along the stat's own curve (up to its end).
+            float target = postProcessTargetLevel.TryGetValue(need, out float t)
+                ? Mathf.Min(t, Mathf.Max(DefaultTargetLevel, PawnSkillsReimaginedMod.Settings.curveStatCeiling))
+                : DefaultTargetLevel;
             int max = Mathf.Max(20, PawnSkillsReimaginedMod.Settings.maxSkillLevel);
             return rank * target / max;
         }

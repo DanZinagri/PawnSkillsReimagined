@@ -10,13 +10,16 @@ namespace PawnSkillsReimagined
         // Vanilla's stat curves end at level 20. Unprotected stats (no
         // postProcessCurve) stretch to this many vanilla-levels past that as a
         // maxed-skill headroom, with the extra tempered by topEndRetention.
-        // Post-processed stats ignore Headroom and ride their curve to its top.
+        // Post-processed stats (shooting, melee, dodge, tend quality) go as far
+        // as the curveStatCeiling setting along their curve (default the same
+        // VanillaTop + Headroom), without tempering: the curve itself tempers.
         public const float VanillaTop = 20f;
         public const float Headroom = 4f;
 
-        // Un-Limited Reborn reshapes stat postProcessCurves itself and expects raw unclamped levels; when it's loaded the stretch mapping is bypassed
-        // (per-need tempering decisions live in HarmonyPatches.RetentionFor).
-        public static readonly bool UnlimitedRebornActive = ModsConfig.IsActive("NuanKi.UnlimitedReborn");
+        // The mapping applies whatever else is loaded. Mods that edit the stat
+        // defs (Un-Limited Reborn) still set each stat's caps and curve values;
+        // they just receive the stretched level instead of the raw rank.
+        // (Per-need tempering decisions live in HarmonyPatches.RetentionFor.)
 
         // Map a real rank onto the vanilla stat-curve domain: rank/maxSkillLevel of the way to (VanillaTop + Headroom).
         public static float StretchedVanillaLevel(int rank)
@@ -24,10 +27,6 @@ namespace PawnSkillsReimagined
             if (rank <= 0)
             {
                 return 0f;
-            }
-            if (UnlimitedRebornActive)
-            {
-                return rank;
             }
             int max = Mathf.Max(20, PawnSkillsReimaginedMod.Settings.maxSkillLevel);
             return rank * (VanillaTop + Headroom) / max;

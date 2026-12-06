@@ -12,6 +12,7 @@ namespace PawnSkillsReimagined
         // Text buffers for the numeric fields, kept between frames.
         private string bufRetention;
         private string bufQualityCap;
+        private string bufCurveCeiling;
         private string bufMaxSkill;
         private string bufMaxChar;
         private string bufPointsPerLevel;
@@ -33,6 +34,9 @@ namespace PawnSkillsReimagined
 
         private Vector2 settingsScroll;
         private Vector2 costsScroll;
+        private Vector2 xpRatesScroll;
+        private List<RimWorld.SkillDef> xpRateSkills;
+        private readonly Dictionary<string, string> bufXpRates = new Dictionary<string, string>();
         private int settingsTab;
 
         public PawnSkillsReimaginedMod(ModContentPack content) : base(content)
@@ -49,6 +53,7 @@ namespace PawnSkillsReimagined
             {
                 new TabRecord("PSR_TabGeneral".Translate(), () => settingsTab = 0, settingsTab == 0),
                 new TabRecord("PSR_TabSkillCosts".Translate(), () => settingsTab = 2, settingsTab == 2),
+                new TabRecord("PSR_TabXpRates".Translate(), () => settingsTab = 4, settingsTab == 4),
                 new TabRecord("PSR_TabPawnGen".Translate(), () => settingsTab = 1, settingsTab == 1),
                 new TabRecord("PSR_TabCompat".Translate(), () => settingsTab = 3, settingsTab == 3),
             };
@@ -66,6 +71,10 @@ namespace PawnSkillsReimagined
             else if (settingsTab == 3)
             {
                 DoCompatTab(content);
+            }
+            else if (settingsTab == 4)
+            {
+                DoXpRatesTab(content);
             }
             else
             {
@@ -104,6 +113,8 @@ namespace PawnSkillsReimagined
                 0, Mathf.Max(20, Settings.maxSkillLevel), "PSR_ExpertiseUnlockLevel_Desc".Translate());
             FloatRow(listing, "PSR_TopEndTempering".Translate(), ref Settings.topEndRetention, ref bufRetention, 0.5f, 0.99f,
                 "PSR_TopEndTempering_Desc".Translate());
+            IntRow(listing, "PSR_CurveStatCeiling".Translate(), ref Settings.curveStatCeiling, ref bufCurveCeiling, 24, 60,
+                "PSR_CurveStatCeiling_Desc".Translate());
             IntRow(listing, "PSR_QualityCapLevel".Translate(), ref Settings.qualityVanillaCapLevel, ref bufQualityCap,
                 20, Mathf.Max(20, Settings.maxSkillLevel), "PSR_QualityCapLevel_Desc".Translate());
             FloatRow(listing, "PSR_XpConversion".Translate(), ref Settings.xpConversionRate, ref bufConversion, 0.01f, 5f,
@@ -275,6 +286,94 @@ namespace PawnSkillsReimagined
 
             listing.End();
             Widgets.EndScrollView();
+        }
+
+        // One row per skill the game has loaded (modded skills included), in the
+        // same order as the pawn skill list.
+        private void DoXpRatesTab(Rect inRect)
+        {
+            if (xpRateSkills == null)
+            {
+                xpRateSkills = new List<RimWorld.SkillDef>(DefDatabase<RimWorld.SkillDef>.AllDefsListForReading);
+                xpRateSkills.SortByDescending(d => d.listOrder);
+            }
+            float viewHeight = xpRateSkills.Count * 32f + 130f;
+            Rect viewRect = new Rect(0f, 0f, inRect.width - 20f, viewHeight);
+            Widgets.BeginScrollView(inRect, ref xpRatesScroll, viewRect);
+
+            var listing = new Listing_Standard();
+            listing.Begin(viewRect);
+
+            Text.Font = GameFont.Medium;
+            listing.Label("PSR_XpRatesHeader".Translate());
+            Text.Font = GameFont.Tiny;
+            GUI.color = Color.gray;
+            listing.Label("PSR_XpRatesNote".Translate());
+            GUI.color = Color.white;
+            Text.Font = GameFont.Small;
+            listing.Gap(4f);
+
+            foreach (RimWorld.SkillDef skill in xpRateSkills)
+            {
+                XpRateRow(listing, skill);
+            }
+
+            listing.Gap(8f);
+            Rect resetRect = listing.GetRect(30f);
+            if (Widgets.ButtonText(new Rect(resetRect.x, resetRect.y, 200f, 30f), "PSR_XpRatesReset".Translate()))
+            {
+                SkillXpRates.ResetAll();
+                bufXpRates.Clear();
+            }
+
+            listing.End();
+            Widgets.EndScrollView();
+        }
+
+        private void XpRateRow(Listing_Standard listing, RimWorld.SkillDef skill)
+        {
+            Rect row = listing.GetRect(32f);
+            if (Mouse.IsOver(row))
+            {
+                Widgets.DrawHighlight(row);
+            }
+            TooltipHandler.TipRegion(row, "PSR_XpRateRow_Desc".Translate(SkillXpRates.DefaultPct(skill)));
+
+            Text.Anchor = TextAnchor.MiddleLeft;
+            Widgets.Label(new Rect(row.x, row.y + 4f, row.width * 0.42f, 24f), skill.LabelCap);
+            Text.Anchor = TextAnchor.UpperLeft;
+
+            int value = SkillXpRates.PctFor(skill);
+            string key = skill.defName;
+
+            Rect sliderRect = new Rect(row.x + row.width * 0.44f, row.y + 6f, row.width * 0.36f, 22f);
+            int slid = Mathf.RoundToInt(Widgets.HorizontalSlider(sliderRect, value, SkillXpRates.Min, SkillXpRates.Max,
+                true, null, null, null, 1f));
+            if (slid != value)
+            {
+                value = slid;
+                SkillXpRates.Set(skill, value);
+                bufXpRates.Remove(key);
+            }
+
+            if (!bufXpRates.TryGetValue(key, out string buffer))
+            {
+                buffer = value.ToString();
+                bufXpRates[key] = buffer;
+            }
+            Rect fieldRect = new Rect(row.x + row.width * 0.82f, row.y + 4f, row.width * 0.12f, 24f);
+            string edited = Widgets.TextField(fieldRect, buffer);
+            if (edited != buffer)
+            {
+                bufXpRates[key] = edited;
+                if (int.TryParse(edited, out int parsed))
+                {
+                    SkillXpRates.Set(skill, parsed);
+                }
+            }
+            Text.Anchor = TextAnchor.MiddleLeft;
+            Widgets.Label(new Rect(fieldRect.xMax + 4f, row.y + 4f, 20f, 24f), "%");
+            Text.Anchor = TextAnchor.UpperLeft;
         }
 
         private static string PassionLabel(PassionDef passion) =>
@@ -483,6 +582,7 @@ namespace PawnSkillsReimagined
         public int expertiseAcquireLevel = 0;                 // override for VSE's skill level to unlock an expertise; 0 = use VSE's own setting
         public float topEndRetention = 0.9f;                 // temper for the beyond-vanilla headroom
         public int qualityVanillaCapLevel = 80;              // skill level where crafting quality reaches vanilla's level-20 ceiling
+        public int curveStatCeiling = 24;                    // vanilla-level equivalent of a maxed skill for curve-capped stats (shooting, melee, dodge, tend quality); 24 = same as other stats, 60 = the curves' end
         public float xpConversionRate = 1.5f;                 // skill XP -> pawn level XP multiplier
         public float xpRequirementMultiplier = 1f;            // scales XP needed per level
         public bool skillsLevelNormally = true;              // on = funneled XP also levels the skill itself (vanilla-style)
@@ -512,6 +612,9 @@ namespace PawnSkillsReimagined
         public bool scaleCostWithLevel = true;                // rank cost rises with skill level
         public int scaleCostInterval = 10;                    // +1 cost every N ranks
         public Dictionary<string, int> passionCosts = new Dictionary<string, int>();
+        // Per-skill XP rate overrides (SkillDef defName -> percent); skills not
+        // listed follow SkillXpRates' defaults.
+        public Dictionary<string, int> skillXpPct = new Dictionary<string, int>();
 
         public override void ExposeData()
         {
@@ -525,6 +628,7 @@ namespace PawnSkillsReimagined
             Scribe_Values.Look(ref expertiseAcquireLevel, "expertiseAcquireLevel", 0);
             Scribe_Values.Look(ref topEndRetention, "topEndRetention", 0.9f);
             Scribe_Values.Look(ref qualityVanillaCapLevel, "qualityVanillaCapLevel", 80);
+            Scribe_Values.Look(ref curveStatCeiling, "curveStatCeiling", 24);
             Scribe_Values.Look(ref xpConversionRate, "xpConversionRate", 1.5f);
             Scribe_Values.Look(ref xpRequirementMultiplier, "xpRequirementMultiplier", 1f);
             Scribe_Values.Look(ref skillsLevelNormally, "skillsLevelNormally", false);
@@ -555,6 +659,15 @@ namespace PawnSkillsReimagined
             if (Scribe.mode == LoadSaveMode.PostLoadInit && passionCosts == null)
             {
                 passionCosts = new Dictionary<string, int>();
+            }
+            Scribe_Collections.Look(ref skillXpPct, "skillXpPct", LookMode.Value, LookMode.Value);
+            if (Scribe.mode != LoadSaveMode.Saving)
+            {
+                if (skillXpPct == null)
+                {
+                    skillXpPct = new Dictionary<string, int>();
+                }
+                SkillXpRates.Invalidate();
             }
         }
     }
