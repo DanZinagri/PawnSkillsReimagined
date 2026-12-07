@@ -8,11 +8,12 @@ namespace PawnSkillsReimagined
     public static class SkillLevelUtility
     {
         // Vanilla's stat curves end at level 20. Unprotected stats (no
-        // postProcessCurve) stretch to this many vanilla-levels past that as a
-        // maxed-skill headroom, with the extra tempered by topEndRetention.
-        // Post-processed stats (shooting, melee, dodge, tend quality) go as far
-        // as the curveStatCeiling setting along their curve (default the same
-        // VanillaTop + Headroom), without tempering: the curve itself tempers.
+        // postProcessCurve) stretch to the statCeiling setting (default
+        // VanillaTop + Headroom), with anything past 20 tempered by
+        // topEndRetention. Post-processed stats (shooting, melee, dodge, tend
+        // quality) go as far as the curveStatCeiling setting along their curve,
+        // without tempering: the curve itself tempers. Both at 20 with a max
+        // skill level of 20 is vanilla's own scaling.
         public const float VanillaTop = 20f;
         public const float Headroom = 4f;
 

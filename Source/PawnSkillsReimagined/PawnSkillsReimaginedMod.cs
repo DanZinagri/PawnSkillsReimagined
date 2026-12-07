@@ -13,6 +13,7 @@ namespace PawnSkillsReimagined
         private string bufRetention;
         private string bufQualityCap;
         private string bufCurveCeiling;
+        private string bufStatCeiling;
         private string bufMaxSkill;
         private string bufMaxChar;
         private string bufPointsPerLevel;
@@ -84,7 +85,7 @@ namespace PawnSkillsReimagined
 
         private void DoGeneralTab(Rect inRect)
         {
-            float viewHeight = 21 * 32f + 50f;
+            float viewHeight = 22 * 32f + 50f;
             Rect viewRect = new Rect(0f, 0f, inRect.width - 20f, viewHeight);
             Widgets.BeginScrollView(inRect, ref settingsScroll, viewRect);
 
@@ -113,8 +114,12 @@ namespace PawnSkillsReimagined
                 0, Mathf.Max(20, Settings.maxSkillLevel), "PSR_ExpertiseUnlockLevel_Desc".Translate());
             FloatRow(listing, "PSR_TopEndTempering".Translate(), ref Settings.topEndRetention, ref bufRetention, 0.5f, 0.99f,
                 "PSR_TopEndTempering_Desc".Translate());
-            IntRow(listing, "PSR_CurveStatCeiling".Translate(), ref Settings.curveStatCeiling, ref bufCurveCeiling, 24, 60,
-                "PSR_CurveStatCeiling_Desc".Translate());
+            // Tooltips quote the skill level that equals vanilla 20 at the current settings.
+            int maxSkill = Mathf.Max(20, Settings.maxSkillLevel);
+            IntRow(listing, "PSR_StatCeiling".Translate(), ref Settings.statCeiling, ref bufStatCeiling, 20, 60,
+                "PSR_StatCeiling_Desc".Translate(maxSkill, VanillaTwentyLevel(maxSkill, Settings.statCeiling)));
+            IntRow(listing, "PSR_CurveStatCeiling".Translate(), ref Settings.curveStatCeiling, ref bufCurveCeiling, 20, 60,
+                "PSR_CurveStatCeiling_Desc".Translate(maxSkill, VanillaTwentyLevel(maxSkill, Settings.curveStatCeiling)));
             IntRow(listing, "PSR_QualityCapLevel".Translate(), ref Settings.qualityVanillaCapLevel, ref bufQualityCap,
                 20, Mathf.Max(20, Settings.maxSkillLevel), "PSR_QualityCapLevel_Desc".Translate());
             FloatRow(listing, "PSR_XpConversion".Translate(), ref Settings.xpConversionRate, ref bufConversion, 0.01f, 5f,
@@ -535,6 +540,12 @@ namespace PawnSkillsReimagined
         }
 
         // Label | slider | editable integer text field.
+        // Skill level that performs like vanilla level 20 when a maxed skill is worth `ceiling` vanilla levels.
+        private static int VanillaTwentyLevel(int maxSkill, int ceiling)
+        {
+            return Mathf.Min(maxSkill, Mathf.RoundToInt(20f * maxSkill / Mathf.Clamp(ceiling, 20, 60)));
+        }
+
         private static void IntRow(Listing_Standard listing, string label, ref int value, ref string buffer, int min, int max, string tooltip)
         {
             Rect row = listing.GetRect(30f);
@@ -582,6 +593,7 @@ namespace PawnSkillsReimagined
         public int expertiseAcquireLevel = 0;                 // override for VSE's skill level to unlock an expertise; 0 = use VSE's own setting
         public float topEndRetention = 0.9f;                 // temper for the beyond-vanilla headroom
         public int qualityVanillaCapLevel = 80;              // skill level where crafting quality reaches vanilla's level-20 ceiling
+        public int statCeiling = 24;                         // vanilla-level equivalent of a maxed skill for every stat without its own curve (work speeds, yields, chances); 20 = vanilla's top
         public int curveStatCeiling = 24;                    // vanilla-level equivalent of a maxed skill for curve-capped stats (shooting, melee, dodge, tend quality); 24 = same as other stats, 60 = the curves' end
         public float xpConversionRate = 1.5f;                 // skill XP -> pawn level XP multiplier
         public float xpRequirementMultiplier = 1f;            // scales XP needed per level
@@ -628,6 +640,7 @@ namespace PawnSkillsReimagined
             Scribe_Values.Look(ref expertiseAcquireLevel, "expertiseAcquireLevel", 0);
             Scribe_Values.Look(ref topEndRetention, "topEndRetention", 0.9f);
             Scribe_Values.Look(ref qualityVanillaCapLevel, "qualityVanillaCapLevel", 80);
+            Scribe_Values.Look(ref statCeiling, "statCeiling", 24);
             Scribe_Values.Look(ref curveStatCeiling, "curveStatCeiling", 24);
             Scribe_Values.Look(ref xpConversionRate, "xpConversionRate", 1.5f);
             Scribe_Values.Look(ref xpRequirementMultiplier, "xpRequirementMultiplier", 1f);

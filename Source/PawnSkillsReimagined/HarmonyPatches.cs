@@ -416,7 +416,16 @@ namespace PawnSkillsReimagined
         private static HashSet<SkillNeed> scannedNeeds = new HashSet<SkillNeed>();
         private static HashSet<SkillNeed> unlistedNeeds = new HashSet<SkillNeed>();
 
-        private const float DefaultTargetLevel = SkillLevelUtility.VanillaTop + SkillLevelUtility.Headroom;
+        // Vanilla-level equivalent of a maxed skill, from the two "strength at
+        // max skill" settings: 20 = exactly vanilla's top, 24 = the default.
+        private const float MinTargetLevel = SkillLevelUtility.VanillaTop;
+        private const float MaxTargetLevel = 60f;
+
+        private static float GeneralTargetLevel =>
+            Mathf.Clamp(PawnSkillsReimaginedMod.Settings.statCeiling, MinTargetLevel, MaxTargetLevel);
+
+        private static float CurveTargetLevel =>
+            Mathf.Clamp(PawnSkillsReimaginedMod.Settings.curveStatCeiling, MinTargetLevel, MaxTargetLevel);
 
         private static void BuildStatNeedSets(SkillNeed requested)
         {
@@ -496,7 +505,7 @@ namespace PawnSkillsReimagined
                     {
                         float targetLevel = (curveEndX - baseBonusBaseValue(baseBonus)) / perLevel;
                         targets[baseBonus] =
-                            Mathf.Clamp(targetLevel, DefaultTargetLevel, 60f);
+                            Mathf.Clamp(targetLevel, MinTargetLevel, MaxTargetLevel);
                     }
                 }
             }
@@ -530,12 +539,14 @@ namespace PawnSkillsReimagined
             {
                 return 0f;
             }
-            // Curve-capped stats (shooting, melee, dodge, tend quality) stretch as far
-            // as the ceiling setting allows: 24 = same as every other stat, higher
-            // rides further along the stat's own curve (up to its end).
+            // Every stat stretches to the general setting. Curve-capped stats
+            // (shooting, melee, dodge, tend quality) follow their own setting
+            // instead, as far as their curve runs; a curve that ends early
+            // (hunting stealth, cook speed) still reaches the general level.
+            float general = GeneralTargetLevel;
             float target = postProcessTargetLevel.TryGetValue(need, out float t)
-                ? Mathf.Min(t, Mathf.Max(DefaultTargetLevel, PawnSkillsReimaginedMod.Settings.curveStatCeiling))
-                : DefaultTargetLevel;
+                ? Mathf.Min(Mathf.Max(t, general), CurveTargetLevel)
+                : general;
             int max = Mathf.Max(20, PawnSkillsReimaginedMod.Settings.maxSkillLevel);
             return rank * target / max;
         }
